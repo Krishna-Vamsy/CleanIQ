@@ -8,6 +8,4 @@ joblib==1.4.2
 openpyxl==3.1.5
 reportlab==4.2.5
 pytest==8.3.4
-tornado==6.4.2
-pyarrow==17.0.0
 xlrd==2.0.1
