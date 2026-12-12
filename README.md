@@ -2,19 +2,22 @@
 
 **Smarter Data. Better Predictions.**
 
-CleanIQ is a local Streamlit application for performance-driven automated data cleaning in machine learning. It profiles datasets, detects quality issues, generates compatible preprocessing candidates, evaluates them with cross-validation, and reserves a held-out test set for final model evaluation.
+CleanIQ is a Streamlit application for performance-driven automated data cleaning. It assesses dataset quality, compares preprocessing pipelines through cross-validation, evaluates machine-learning models, and provides evidence-based recommendations.
 
 ## Features
 
-- CSV and Excel upload, synthetic sample dataset, and dataset configuration
-- Transparent data-quality assessment and interactive visualisations
-- Manual cleaning and adaptive pipeline optimisation
-- Classification and regression support
-- Leakage-aware train/CV/test workflow
-- Pipeline and model ranking
-- Rule-based explanations
-- In-app pipeline, model and recommendation reporting
+- CSV and Excel dataset upload
+- Synthetic demonstration dataset
+- Data-quality assessment and visualisation
+- Manual and automated cleaning
+- Classification and regression optimisation
+- Cross-validated pipeline ranking
+- Held-out test-set model comparison
+- PDF analysis report generation
+- High-cardinality frequency encoding
+- Leakage-aware 80:20 train/test workflow
 
+<<<<<<< HEAD
 ## Methodology
 
 - Target and excluded identifiers are separated from input features.
@@ -31,38 +34,37 @@ CleanIQ is a local Streamlit application for performance-driven automated data c
 `100 - missing% - duplicate row% penalty - outlier row% penalty - constant-column% penalty - infinite-value% penalty`
 
 Duplicate, outlier, constant and infinite penalties are capped to avoid negative or overly extreme scores. This score is descriptive, not a universal measure of predictive quality.
+=======
+## Basic workflow
+
+1. Upload a CSV or Excel file.
+2. Select the target variable and problem type.
+3. Review the data-quality assessment.
+4. Use manual cleaning or run adaptive pipeline optimisation.
+5. Compare machine-learning models on the held-out test set.
+6. Review recommendations and generate a PDF report.
+
+## Scientific methodology
+
+- Target values are separated from input features.
+- Missing target values are excluded.
+- Training and held-out test data are split before model evaluation.
+- Preprocessing is fitted only on training or cross-validation data.
+- Classification splits use stratification when feasible.
+- Random seed: `42`.
+- Pipeline ranking uses training-set cross-validation.
+- The held-out test set is used only for final model comparison.
+- Results do not establish causality or universal cleaning effectiveness.
+>>>>>>> cfff029 (Update project README)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  A[Upload / Sample] --> B[Profile & Assess]
-  B --> C[Manual or Automated Cleaning]
-  C --> D[Training/Testing Split]
-  D --> E[Cross-Validated Pipeline Candidates]
-  E --> F[Ranked Pipelines]
-  F --> G[Held-Out Model Evaluation]
-  G --> H[Recommendations]
+  A[Upload Dataset] --> B[Quality Assessment]
+  B --> C[Cleaning and Preprocessing]
+  C --> D[Training/CV/Test Split]
+  D --> E[Pipeline Optimisation]
+  E --> F[Model Comparison]
+  F --> G[Recommendations and PDF Report]
 ```
-
-## Adaptive pipeline selection
-
-```mermaid
-flowchart TD
-  A[Analyse dataset characteristics] --> B[Remove incompatible candidates]
-  B --> C[Include baseline and valid alternatives]
-  C --> D[Cross-validation on training folds]
-  D --> E[Rank mean and standard deviation]
-  E --> F[Recommend best candidate]
-  F --> G[User may override]
-  G --> H[Evaluate final models on held-out test set]
-```
-
-## Repository placeholders
-
-- GitHub repository: `[Add URL]`
-- Video demonstration: `[Add URL]`
-
-## Limitations and future work
-
-The application cannot prove causality or guarantee generalisation. Future work may add time-series group-aware splits, larger distributed benchmarks, fairness analysis, richer feature selection and model calibration.
