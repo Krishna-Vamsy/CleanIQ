@@ -16,6 +16,7 @@ CleanIQ is a Streamlit application for performance-driven automated data cleanin
 - PDF analysis report generation
 - High-cardinality frequency encoding
 - Leakage-aware 80:20 train/test workflow
+- Automated preprocessing candidate generation
 
 <<<<<<< HEAD
 ## Methodology
@@ -40,7 +41,7 @@ Duplicate, outlier, constant and infinite penalties are capped to avoid negative
 1. Upload a CSV or Excel file.
 2. Select the target variable and problem type.
 3. Review the data-quality assessment.
-4. Use manual cleaning or run adaptive pipeline optimisation.
+4. Run adaptive pipeline optimisation.
 5. Compare machine-learning models on the held-out test set.
 6. Review recommendations and generate a PDF report.
 

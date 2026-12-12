@@ -8,9 +8,9 @@ css_path = ROOT / "assets" / "style.css"
 if css_path.exists():
     st.markdown(f"<style>{css_path.read_text()}</style>", unsafe_allow_html=True)
 
-from views import home, upload, assessment, cleaning, optimization, comparison, recommendations, about
+from views import home, upload, assessment, optimization, comparison, recommendations, about
 
-NAV_PAGES = ["Home", "Upload Dataset", "Data Quality Assessment", "Data Cleaning",
+NAV_PAGES = ["Home", "Upload Dataset", "Data Quality Assessment",
              "Intelligent Pipeline Optimisation", "Model Performance Comparison",
              "Recommendations", "About the Project"]
 
@@ -29,7 +29,7 @@ with st.sidebar:
 
 view_map = {
     "Home": home, "Upload Dataset": upload, "Data Quality Assessment": assessment,
-    "Data Cleaning": cleaning, "Intelligent Pipeline Optimisation": optimization,
+    "Intelligent Pipeline Optimisation": optimization,
     "Model Performance Comparison": comparison, "Recommendations": recommendations,
     "About the Project": about,
 }
