@@ -1,0 +1,9 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+[data-testid="stSidebar"] { background: #102A43; }
+[data-testid="stSidebar"] * { color: #F8FAFC; }
+.metric-card { background: white; border-radius: 14px; padding: 18px; box-shadow: 0 4px 16px rgba(16,42,67,.08); border: 1px solid #E9EFF5; }
+.metric-card h3 { color: #0B7F86; margin: 0; font-size: 1.45rem; }
+.metric-card p { color: #64748B; margin: 4px 0 0 0; }
+.workflow-step { background: white; border-radius: 12px; padding: 14px; text-align: center; border: 1px solid #E2E8F0; }
+.stButton>button { border-radius: 8px; font-weight: 600; }
