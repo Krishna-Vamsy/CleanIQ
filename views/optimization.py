@@ -40,7 +40,10 @@ def render():
             def callback(index, total, result):
                 progress.progress(index / total)
                 status.caption(f"Evaluated {index}/{total}: {result['pipeline']} — {result['status']}")
-            ranking, best = optimize(X_train, y_train, problem, reference, metric, mode, cv, 42, callback)
+            cleaned_versions = {}
+            ranking, best = optimize(X_train, y_train, problem, reference, metric, mode, cv, 42, callback,
+                                     cleaned_versions=cleaned_versions)
+            st.session_state.cleaned_versions = cleaned_versions
             st.session_state.ranking = ranking
             st.session_state.best_pipeline = best
             st.session_state.optimisation_metric = metric

@@ -2,6 +2,7 @@ import streamlit as st
 from src.quality_assessment import assess_quality
 from src.recommendation_engine import generate_recommendations
 from src.report_generator import generate_pdf_report
+from src.pipeline_optimizer import create_cleaned_dataset
 
 
 def render():
@@ -63,11 +64,24 @@ def render():
     st.markdown("### Download Analysis Report")
     if st.button("Generate PDF report", type="primary", use_container_width=True):
         clean_df = st.session_state.get("clean_df", df)
+        if best and st.session_state.get("target"):
+            try:
+                clean_df = create_cleaned_dataset(
+                    df,
+                    st.session_state["target"],
+                    st.session_state.get("excluded_columns", []),
+                    best["pipeline"],
+                )
+                st.session_state.best_cleaned_dataset = clean_df
+            except Exception as exc:
+                st.warning(f"The best cleaned delivery dataset could not be generated: {exc}")
         before_after = {
             "before_rows": len(df), "after_rows": len(clean_df),
             "before_columns": len(df.columns), "after_columns": len(clean_df.columns),
-            "before_missing": int(df.isna().sum().sum()), "after_missing": int(clean_df.isna().sum().sum()),
-            "before_duplicates": int(df.duplicated().sum()), "after_duplicates": int(clean_df.duplicated().sum()),
+            "before_missing": int(df.isna().sum().sum()),
+            "after_missing": int(clean_df.isna().sum().sum()) if hasattr(clean_df, "isna") else 0,
+            "before_duplicates": int(df.duplicated().sum()),
+            "after_duplicates": int(clean_df.duplicated().sum()) if hasattr(clean_df, "duplicated") else 0,
         }
         overview = {
             "Dataset": st.session_state.get("dataset_name", "Uploaded dataset"),
@@ -83,5 +97,27 @@ def render():
         st.download_button("Download PDF Analysis Report", pdf_bytes,
                            "cleaniq_analysis_report.pdf", "application/pdf",
                            use_container_width=True)
+
+        if best and st.session_state.get("best_cleaned_dataset") is not None:
+            best_cleaned = st.session_state.best_cleaned_dataset
+            st.info("The CSV below is a full-data preprocessing refit for delivery. It is not used to claim leakage-free experimental performance.")
+            st.download_button("Download Best Cleaned Dataset (CSV)",
+                               best_cleaned.to_csv(index=False).encode("utf-8"),
+                               "cleaniq_best_cleaned_dataset.csv", "text/csv",
+                               use_container_width=True)
+
+    cleaned_versions = st.session_state.get("cleaned_versions", {})
+    if cleaned_versions:
+        st.divider()
+        st.markdown("### Cleaned Dataset Versions")
+        st.caption("Each version is a fitted candidate preprocessing preview. These previews are kept separate from the held-out test experiment.")
+        for pipeline_name, cleaned in cleaned_versions.items():
+            safe_name = pipeline_name.lower().replace(" ", "_").replace("+", "plus")
+            with st.expander(pipeline_name):
+                st.caption(f"Shape: {cleaned.shape[0]} rows x {cleaned.shape[1]} transformed columns")
+                st.download_button("Download this cleaned version",
+                                   cleaned.to_csv(index=False).encode("utf-8"),
+                                   f"cleaniq_cleaned_{safe_name}.csv", "text/csv",
+                                   key=f"download_cleaned_{safe_name}")
 
     st.caption("Recommendations are rule-based and derived from measured data characteristics and cross-validation results. They do not establish causality.")

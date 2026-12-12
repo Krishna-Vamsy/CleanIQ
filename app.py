@@ -34,3 +34,6 @@ view_map = {
     "About the Project": about,
 }
 view_map[page].render()
+
+st.session_state.model_results = None
+st.session_state.cleaned_versions = {}

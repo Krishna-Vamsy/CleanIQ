@@ -38,7 +38,8 @@ def candidate_definitions(problem_type: str, num_cols: list[str], cat_cols: list
 
 def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
              metric: str, mode: str = "Quick", cv_folds: int = 3,
-             random_state: int = 42, progress_callback=None):
+             random_state: int = 42, progress_callback=None,
+             cleaned_versions: dict[str, pd.DataFrame] | None = None):
     X = X.copy()
     X.replace([np.inf, -np.inf], np.nan, inplace=True)
     usable_cols = [col for col in X.columns if X[col].notna().sum() > 0]
@@ -83,6 +84,8 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
             elapsed = time.time() - started
             results.append({"pipeline": name, "mean_score": mean, "std_score": std,
                             "elapsed_seconds": elapsed, "status": "completed"})
+            if cleaned_versions is not None:
+                cleaned_versions[name] = _transform_preview(preprocessor, X, y)
         except Exception as exc:
             fallback_reason = str(exc)[:200]
             try:
@@ -95,6 +98,8 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
                 results.append({"pipeline": name, "mean_score": mean, "std_score": float(raw.std()),
                                 "elapsed_seconds": time.time() - started, "status": "completed",
                                 "reason": f"Safe fallback used after: {fallback_reason}"})
+                if cleaned_versions is not None:
+                    cleaned_versions[name] = _transform_preview(safe_preprocessor, X, y)
             except Exception:
                 from sklearn.dummy import DummyClassifier, DummyRegressor
                 dummy_model = DummyClassifier(strategy="most_frequent") if problem_type == "classification" else DummyRegressor(strategy="mean")
@@ -106,6 +111,8 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
                 results.append({"pipeline": name, "mean_score": mean, "std_score": float(raw.std()),
                                 "elapsed_seconds": time.time() - started, "status": "completed",
                                 "reason": f"Dummy baseline fallback used after: {fallback_reason}"})
+                if cleaned_versions is not None:
+                    cleaned_versions[name] = _transform_preview(dummy_preprocessor, X, y)
 
         if progress_callback:
             progress_callback(index, len(candidates), results[-1])
@@ -114,3 +121,58 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
     completed = ranking.dropna(subset=["mean_score"])
     best = completed.iloc[0].to_dict() if not completed.empty else None
     return ranking, best
+
+
+def _transform_preview(preprocessor, X: pd.DataFrame, y: pd.Series) -> pd.DataFrame:
+    fitted = preprocessor.fit(X)
+    transformed = fitted.transform(X)
+    if hasattr(transformed, "toarray"):
+        transformed = transformed.toarray()
+    transformed = np.asarray(transformed)
+    try:
+        feature_names = fitted.get_feature_names_out()
+    except Exception:
+        feature_names = [f"feature_{index}" for index in range(transformed.shape[1])]
+    cleaned = pd.DataFrame(transformed, index=X.index,
+                           columns=[str(name) for name in feature_names])
+    cleaned = cleaned.loc[:, ~cleaned.columns.duplicated()].copy()
+    target_name = y.name if y.name is not None else "target"
+    cleaned[target_name] = y.to_numpy()
+    return cleaned
+
+
+def create_cleaned_dataset(df: pd.DataFrame, target: str, excluded: list[str],
+                           pipeline_name: str) -> pd.DataFrame:
+    configurations = {
+        "Baseline": ("median", "onehot", "none"),
+        "Median + One-hot + Standard": ("median", "onehot", "standard"),
+        "Mean + One-hot + MinMax": ("mean", "onehot", "minmax"),
+        "Median + One-hot + Robust": ("median", "onehot", "robust"),
+        "Most-frequent + One-hot + Standard": ("mode", "onehot", "standard"),
+        "KNN + One-hot + Robust": ("knn", "onehot", "robust"),
+        "Median + One-hot + MinMax": ("median", "onehot", "minmax"),
+        "Mean + One-hot + Standard": ("mean", "onehot", "standard"),
+        "Median + One-hot + No scaling": ("median", "onehot", "none"),
+        "KNN + One-hot + Standard": ("knn", "onehot", "standard"),
+        "Mean + One-hot + Robust": ("mean", "onehot", "robust"),
+        "KNN + One-hot + MinMax": ("knn", "onehot", "minmax"),
+    }
+    imputer, encoding, scaler = configurations.get(pipeline_name, ("median", "onehot", "none"))
+    excluded = [col for col in excluded if col in df.columns]
+    usable = df.drop(columns=[target] + excluded).copy()
+    usable.replace([np.inf, -np.inf], np.nan, inplace=True)
+    usable = usable[[col for col in usable.columns if usable[col].notna().sum() > 0]]
+    y = df[target].dropna()
+    usable = usable.loc[y.index]
+
+    num_cols = usable.select_dtypes(include="number").columns.tolist()
+    cat_cols = [col for col in usable.columns if col not in num_cols]
+    cat_low = [col for col in cat_cols if usable[col].nunique(dropna=True) <= 50]
+    cat_high = [col for col in cat_cols if usable[col].nunique(dropna=True) > 50]
+
+    preprocessor = build_preprocessor(num_cols, cat_low, imputer, scaler, encoding, cat_high)
+    cleaned = _transform_preview(preprocessor, usable, y)
+    cleaned.attrs["cleaning_mode"] = "Full-data preprocessor refit for delivery"
+    cleaned.attrs["pipeline"] = pipeline_name
+    cleaned.attrs["not_for_leakage_free_experiment"] = True
+    return cleaned
