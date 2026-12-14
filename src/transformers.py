@@ -31,9 +31,10 @@ class FrequencyEncoder(BaseEstimator, TransformerMixin):
     def fit(self, X, y=None):
         frame = pd.DataFrame(X).copy()
         self.feature_names_ = list(frame.columns)
+        self.missing_token_ = object()
         self.mappings_ = {}
         for col in self.feature_names_:
-            values = frame[col].fillna("__MISSING__")
+            values = frame[col].astype(object).where(frame[col].notna(), self.missing_token_)
             self.mappings_[col] = values.value_counts(normalize=True).to_dict()
         return self
 
@@ -41,6 +42,6 @@ class FrequencyEncoder(BaseEstimator, TransformerMixin):
         frame = pd.DataFrame(X).copy()
         output = np.zeros((len(frame), len(self.feature_names_)), dtype=float)
         for index, col in enumerate(self.feature_names_):
-            values = frame[col].fillna("__MISSING__")
+            values = frame[col].astype(object).where(frame[col].notna(), self.missing_token_)
             output[:, index] = values.map(self.mappings_[col]).fillna(0.0).to_numpy(dtype=float)
         return output

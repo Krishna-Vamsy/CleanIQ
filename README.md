@@ -18,28 +18,22 @@ CleanIQ is a Streamlit application for performance-driven automated data cleanin
 - Leakage-aware 80:20 train/test workflow
 - Automated preprocessing candidate generation
 
-<<<<<<< HEAD
 ## Methodology
 
 - Target and excluded identifiers are separated from input features.
-- Original data is kept unchanged.
-- A reproducible 80:20 held-out split is used before preprocessing fit operations.
+- The original uploaded dataset remains available unchanged.
+- Exact duplicate rows are removed from the cleaned copy before the model split; the original export remains available.
+- A reproducible 80:20 held-out split is made before fitting preprocessing.
 - Stratified classification splits are used when feasible.
 - Cross-validation occurs only on training data.
 - The test set is used once for final model evaluation.
 - Missing targets are excluded and documented.
-- Preprocessing, scaling and encoding are fitted inside the scikit-learn pipeline.
+- Preprocessing, scaling, encoding and optional IQR capping are fitted inside the scikit-learn pipeline.
 
-## Data quality formula
-
-`100 - missing% - duplicate row% penalty - outlier row% penalty - constant-column% penalty - infinite-value% penalty`
-
-Duplicate, outlier, constant and infinite penalties are capped to avoid negative or overly extreme scores. This score is descriptive, not a universal measure of predictive quality.
-=======
 ## Basic workflow
 
 1. Upload a CSV or Excel file.
-2. Select the target variable and problem type.
+2. Explicitly select the target variable and confirm the suggested problem type.
 3. Review the data-quality assessment.
 4. Run adaptive pipeline optimisation.
 5. Compare machine-learning models on the held-out test set.
@@ -55,8 +49,18 @@ Duplicate, outlier, constant and infinite penalties are capped to avoid negative
 - Random seed: `42`.
 - Pipeline ranking uses training-set cross-validation.
 - The held-out test set is used only for final model comparison.
+- Baseline and selected preprocessing are compared on the same held-out split and model set.
 - Results do not establish causality or universal cleaning effectiveness.
->>>>>>> cfff029 (Update project README)
+
+Direct target copies are flagged for review, but indirect leakage cannot be ruled out automatically; review features and exclude identifiers or post-outcome data. Fully identical repeated observations are indistinguishable from accidental duplicate records, so confirm that removing them is appropriate for the dataset.
+
+Manual cleaning is for exports and does not feed model evaluation. Evaluation starts from the original dataset, with preprocessing fitted inside each training fold.
+
+## Data quality score
+
+`100 - missing% - duplicate row% penalty - outlier row% penalty - constant-column% penalty - infinite-value% penalty`
+
+Duplicate, outlier, constant and infinite penalties are capped to avoid negative or overly extreme scores. This score is descriptive, not a universal measure of predictive quality. Before/after scores are directly comparable only when the source column schema is unchanged.
 
 ## Architecture
 

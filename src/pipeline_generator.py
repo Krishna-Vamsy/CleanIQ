@@ -1,12 +1,14 @@
-import numpy as np
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer, KNNImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, OneHotEncoder
-from .transformers import FrequencyEncoder
+from .transformers import FrequencyEncoder, OutlierCapper
 
 
-def build_preprocessor(num_cols, cat_cols, imputer="median", scaler="standard", encoding="onehot", frequency_cols=None):
+def build_preprocessor(num_cols, cat_cols, imputer="median", scaler="standard", encoding="onehot",
+                      frequency_cols=None, outlier="none"):
+    if encoding != "onehot":
+        raise ValueError(f"Unsupported categorical encoding: {encoding}")
     if imputer == "mean":
         num_imp = SimpleImputer(strategy="mean")
     elif imputer == "mode":
@@ -29,9 +31,11 @@ def build_preprocessor(num_cols, cat_cols, imputer="median", scaler="standard", 
 
     transformers = []
     if num_cols:
-        transformers.append(("numeric", Pipeline([
-            ("imputer", num_imp), ("scaler", scaler_obj)
-        ]), num_cols))
+        numeric_steps = [("imputer", num_imp)]
+        if outlier == "iqr":
+            numeric_steps.append(("outlier_capper", OutlierCapper()))
+        numeric_steps.append(("scaler", scaler_obj))
+        transformers.append(("numeric", Pipeline(numeric_steps), num_cols))
     if cat_cols:
         transformers.append(("categorical", Pipeline([
             ("imputer", cat_imp), ("encoder", encoder)

@@ -8,11 +8,11 @@ css_path = ROOT / "assets" / "style.css"
 if css_path.exists():
     st.markdown(f"<style>{css_path.read_text()}</style>", unsafe_allow_html=True)
 
-from views import home, upload, assessment, optimization, comparison, recommendations, about
+from views import home, upload, assessment, cleaning, optimization, comparison, recommendations, export, about
 
-NAV_PAGES = ["Home", "Upload Dataset", "Data Quality Assessment",
+NAV_PAGES = ["Home", "Upload Dataset", "Data Quality Assessment", "Data Cleaning",
              "Intelligent Pipeline Optimisation", "Model Performance Comparison",
-             "Recommendations", "About the Project"]
+             "Recommendations", "Export and Reports", "About the Project"]
 
 if "page_override" in st.session_state:
     st.session_state.active_page = st.session_state.pop("page_override")
@@ -28,12 +28,9 @@ with st.sidebar:
     st.session_state.active_page = page
 
 view_map = {
-    "Home": home, "Upload Dataset": upload, "Data Quality Assessment": assessment,
+    "Home": home, "Upload Dataset": upload, "Data Quality Assessment": assessment, "Data Cleaning": cleaning,
     "Intelligent Pipeline Optimisation": optimization,
-    "Model Performance Comparison": comparison, "Recommendations": recommendations,
+    "Model Performance Comparison": comparison, "Recommendations": recommendations, "Export and Reports": export,
     "About the Project": about,
 }
 view_map[page].render()
-
-st.session_state.model_results = None
-st.session_state.cleaned_versions = {}

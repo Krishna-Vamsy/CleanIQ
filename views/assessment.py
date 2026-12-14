@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from src.quality_assessment import assess_quality
-from src.data_profiler import profile_dataset
+from src.data_profiler import profile_dataset, detect_direct_target_leakage
 from src.visualization import missing_bar
 
 
@@ -37,7 +37,15 @@ def render():
         st.plotly_chart(px.histogram(df, x=col, marginal="box", title=f"Distribution of {col}"), use_container_width=True)
 
     target = st.session_state.get("target")
-    if target and target in df:
+    if target is not None and target in df.columns:
+        leakage_candidates = detect_direct_target_leakage(
+            df, target, st.session_state.get("excluded_columns", []),
+        )
+        if leakage_candidates:
+            st.warning(
+                "Potential direct target leakage: these feature columns exactly match the target "
+                f"and remain included: {', '.join(map(str, leakage_candidates))}. Review or exclude them before optimisation."
+            )
         st.plotly_chart(px.histogram(df, x=target, title="Target Distribution"), use_container_width=True)
 
     issues = pd.DataFrame([

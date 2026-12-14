@@ -1,20 +1,20 @@
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 
 def detect_outliers_iqr(df: pd.DataFrame) -> dict:
     counts = {}
     total = set()
     for col in df.select_dtypes(include="number").columns:
-        s = df[col].dropna()
+        values = df[col].replace([np.inf, -np.inf], np.nan)
+        s = values.dropna()
         if len(s) < 4:
             continue
         q1, q3 = s.quantile([0.25, 0.75])
         iqr = q3 - q1
-        mask = (df[col] < q1 - 1.5 * iqr) | (df[col] > q3 + 1.5 * iqr)
+        mask = (values < q1 - 1.5 * iqr) | (values > q3 + 1.5 * iqr)
         counts[col] = int(mask.sum())
-        total.update(df.index[mask].tolist())
+        total.update(np.flatnonzero(mask.to_numpy()).tolist())
     return {"counts": counts, "row_count": len(total)}
 
 

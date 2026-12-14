@@ -11,6 +11,8 @@ def classification_metrics(y_true, y_pred, y_score=None) -> dict:
         "precision": precision_score(y_true, y_pred, average="weighted", zero_division=0),
         "recall": recall_score(y_true, y_pred, average="weighted", zero_division=0),
         "f1": f1_score(y_true, y_pred, average="weighted", zero_division=0),
+        "macro_precision": precision_score(y_true, y_pred, average="macro", zero_division=0),
+        "macro_recall": recall_score(y_true, y_pred, average="macro", zero_division=0),
         "macro_f1": f1_score(y_true, y_pred, average="macro", zero_division=0),
     }
     if y_score is not None:

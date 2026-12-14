@@ -17,8 +17,24 @@ def identify_identifiers(df: pd.DataFrame) -> list[str]:
     out = []
     for col in df.columns:
         s = df[col]
-        name_hint = any(token in col.lower() for token in ("id", "identifier", "uuid", "index"))
+        name_hint = any(token in str(col).lower() for token in ("id", "identifier", "uuid", "index"))
         unique_ratio = s.nunique(dropna=True) / max(len(s), 1)
         if name_hint or (unique_ratio > 0.98 and len(s) > 10):
             out.append(col)
     return out
+
+
+def detect_direct_target_leakage(df: pd.DataFrame, target: str,
+                                excluded_columns: list[str] | None = None) -> list[str]:
+    if target not in df.columns:
+        return []
+    excluded = set(excluded_columns or [])
+    target_values = df[target].reset_index(drop=True)
+    suspicious = []
+    for column in df.columns:
+        if column == target or column in excluded:
+            continue
+        values = df[column].reset_index(drop=True)
+        if values.equals(target_values):
+            suspicious.append(column)
+    return suspicious

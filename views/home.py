@@ -1,4 +1,7 @@
 import streamlit as st
+from pathlib import Path
+import pandas as pd
+from views.session_state import initialize_dataset
 
 
 def render():
@@ -35,20 +38,16 @@ def render():
         st.session_state.page_override = "Upload Dataset"
         st.rerun()
     if b2.button("Try Sample Dataset", use_container_width=True):
-        import pandas as pd
-        from pathlib import Path
         sample = Path(__file__).resolve().parent.parent / "data" / "sample_dataset.csv"
         if sample.exists():
             loaded = pd.read_csv(sample)
-            st.session_state.df = loaded
-            st.session_state.clean_df = loaded.copy()
-            st.session_state.dataset_name = "sample_dataset.csv (synthetic)"
+            removed = initialize_dataset(
+                st.session_state,
+                loaded,
+                "sample_dataset.csv (synthetic)",
+                "Synthetic demonstration data",
+            )
             st.session_state.quality = None
-            st.session_state.clean_history = []
-            st.session_state.ranking = None
-            st.session_state.best_pipeline = None
-            st.session_state.model_results = None
-            st.session_state.final_pipeline = None
-            st.success("Synthetic demonstration dataset loaded.")
+            st.success(f"Synthetic demonstration dataset loaded; removed {removed:,} exact duplicate rows.")
         else:
             st.warning("Run scripts/generate_sample_data.py first to create the sample dataset.")

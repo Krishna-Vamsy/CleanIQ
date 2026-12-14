@@ -1,5 +1,9 @@
 import pandas as pd
-from src.pipeline_optimizer import optimize, create_cleaned_dataset
+import numpy as np
+from src.pipeline_generator import build_preprocessor
+from src.pipeline_optimizer import (
+    optimize, create_cleaned_dataset, create_quality_dataset, _transform_preview,
+)
 
 
 def test_completed_candidate_creates_cleaned_version():
@@ -25,3 +29,56 @@ def test_full_data_cleaned_dataset_is_created():
     cleaned = create_cleaned_dataset(df, "label", [], "Baseline")
     assert "label" in cleaned.columns
     assert len(cleaned) == len(df)
+
+
+def test_full_data_cleaned_dataset_drops_duplicates_created_by_imputation():
+    df = pd.DataFrame({
+        "number": [1.0, np.nan, 1.0],
+        "label": [0, 0, 1],
+    })
+    cleaned = create_cleaned_dataset(df, "label", [], "Baseline")
+
+    assert len(cleaned) == 2
+    assert cleaned.duplicated().sum() == 0
+
+
+def test_optimizer_accepts_duplicate_dataframe_indexes_without_row_multiplication():
+    X = pd.DataFrame({"number": range(20)}, index=[0] * 20)
+    y = pd.Series([0, 1] * 10, index=[0] * 20)
+
+    ranking, best = optimize(X, y, "classification", "Logistic Regression", "accuracy")
+
+    assert best is not None
+    assert len(ranking) == 6
+
+
+def test_sparse_one_hot_preview_stays_sparse():
+    X = pd.DataFrame({"category": [f"value-{index}" for index in range(60)]})
+    y = pd.Series([0, 1] * 30, name="label")
+    preprocessor = build_preprocessor([], ["category"], scaler="none")
+
+    preview = _transform_preview(preprocessor, X, y)
+
+    assert any(isinstance(dtype, pd.SparseDtype) for dtype in preview.dtypes)
+
+
+def test_optimizer_preprocessor_applies_iqr_capping():
+    X = pd.DataFrame({"number": [0.0, 1.0, 2.0, 100.0]})
+    preprocessor = build_preprocessor(["number"], [], scaler="none", outlier="iqr")
+
+    transformed = preprocessor.fit_transform(X)
+
+    assert transformed[-1, 0] < 100
+
+
+def test_quality_dataset_uses_source_schema_after_imputation():
+    df = pd.DataFrame({
+        "number": [1.0, np.nan, 1.0],
+        "label": [0, 0, 1],
+    })
+
+    cleaned = create_quality_dataset(df, "label", [], "Baseline")
+
+    assert tuple(cleaned.columns) == tuple(df.columns)
+    assert cleaned.isna().sum().sum() == 0
+    assert cleaned.duplicated().sum() == 0
