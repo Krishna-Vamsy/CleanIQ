@@ -15,13 +15,17 @@ def test_app_navigation_preserves_experiment_results():
     assert not app.exception
 
 
-def test_home_page_removes_upload_shortcut_but_keeps_sample_button():
+def test_home_page_hides_dataset_metrics_and_keeps_sample_button():
     app = AppTest.from_file("app.py").run(timeout=20)
 
     button_labels = {button.label for button in app.button}
+    home_markdown = "\n".join(element.value for element in app.markdown)
 
     assert "Upload Dataset" not in button_labels
     assert "Try Sample Dataset" in button_labels
+    assert "Dataset rows" not in home_markdown
+    assert "Dataset columns" not in home_markdown
+    assert "Data quality score" not in home_markdown
 
 
 def test_next_page_navigation_is_available_on_every_page():

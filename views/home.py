@@ -8,18 +8,7 @@ def render():
     st.title("CleanIQ")
     st.subheader("Smarter Data. Better Predictions.")
     st.write("Performance-driven automated data cleaning for machine learning experiments.")
-    c1, c2, c3 = st.columns(3)
-    df = st.session_state.get("df")
-    with c1:
-        st.markdown(f'<div class="metric-card"><h3>{df.shape[0]:,}</h3><p>Dataset rows</p></div>' if df is not None else '<div class="metric-card"><h3>—</h3><p>Dataset rows</p></div>', unsafe_allow_html=True)
-    with c2:
-        st.markdown(f'<div class="metric-card"><h3>{df.shape[1]:,}</h3><p>Dataset columns</p></div>' if df is not None else '<div class="metric-card"><h3>—</h3><p>Dataset columns</p></div>', unsafe_allow_html=True)
-    with c3:
-        quality = st.session_state.get("quality")
-        value = f"{quality['quality_score']:.1f}" if quality else "—"
-        st.markdown(f'<div class="metric-card"><h3>{value}</h3><p>Data quality score</p></div>', unsafe_allow_html=True)
 
-    st.divider()
     st.markdown("### From raw data to evidence-based decisions")
     labels = ["Upload Dataset", "Analyse Quality", "Generate Strategies", "Train Models", "Evaluate Performance", "Recommend Pipeline"]
     cols = st.columns(len(labels))
