@@ -1,8 +1,11 @@
+from io import BytesIO
+
 import pandas as pd
 import numpy as np
 from src.pipeline_generator import build_preprocessor
 from src.pipeline_optimizer import (
-    optimize, create_cleaned_dataset, create_quality_dataset, _transform_preview,
+    optimize, create_cleaned_dataset, create_cleaned_dataset_csv,
+    create_quality_dataset, _transform_preview,
 )
 
 
@@ -29,6 +32,34 @@ def test_full_data_cleaned_dataset_is_created():
     cleaned = create_cleaned_dataset(df, "label", [], "Baseline")
     assert "label" in cleaned.columns
     assert len(cleaned) == len(df)
+
+
+def test_cleaned_dataset_preserves_source_and_encoded_feature_names():
+    df = pd.DataFrame({
+        "year": range(60),
+        "km_driven": range(1000, 1060),
+        "seats": [4, 5, 7] * 20,
+        "fuel": ["Diesel", "Petrol", "CNG"] * 20,
+        "registration_id": [f"registration-{index}" for index in range(60)],
+        "selling_price": range(60000, 60060),
+    })
+
+    for pipeline_name in (
+        "Baseline",
+        "IQR-capped Median + One-hot + Standard",
+    ):
+        csv_bytes, _ = create_cleaned_dataset_csv(
+            df, "selling_price", [], pipeline_name,
+        )
+        cleaned = pd.read_csv(BytesIO(csv_bytes))
+
+        assert "numeric__year" in cleaned.columns
+        assert "numeric__km_driven" in cleaned.columns
+        assert "numeric__seats" in cleaned.columns
+        assert "categorical__fuel_Diesel" in cleaned.columns
+        assert "frequency__registration_id" in cleaned.columns
+        assert "selling_price" in cleaned.columns
+        assert not any(column.startswith("feature_") for column in cleaned.columns)
 
 
 def test_full_data_cleaned_dataset_drops_duplicates_created_by_imputation():

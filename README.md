@@ -37,7 +37,13 @@ CleanIQ is a Streamlit application for performance-driven automated data cleanin
 3. Review the data-quality assessment.
 4. Run adaptive pipeline optimisation.
 5. Compare machine-learning models on the held-out test set.
-6. Review recommendations and generate a PDF report.
+6. Review recommendations, then generate the PDF report and download experiment outputs from **Export and Reports**.
+
+Use the **Next page** control at the bottom of each page to move through the app; the final page returns to Home.
+
+## Memory-constrained deployments
+
+The app defaults to sequential cross-validation/model fits, one Random Forest worker and a 32 MB scikit-learn pairwise working-memory limit for KNN imputation. This reduces overlapping working memory without reducing dataset rows, model candidates or evaluation accuracy. Set `CLEANIQ_LIGHTWEIGHT_MODE=0` to allow up to two CV workers and estimator threads when the host has sufficient memory. Set `CLEANIQ_MEMORY_LIMIT_MB` when the container limit is not exposed through cgroups; memory checks use this value to show pre-operation warnings. Estimates are approximate and do not guarantee that a 512 MB instance can run every dataset/model combination. Large KNN-imputation candidates are explicitly marked skipped by the existing resource guard; the ranking explains why and retains all rows.
 
 ## Scientific methodology
 

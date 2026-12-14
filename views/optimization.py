@@ -1,8 +1,15 @@
+import gc
+
 import numpy as np
 import streamlit as st
 from sklearn.model_selection import train_test_split
 from src.pipeline_optimizer import optimize
-from src.data_cleaner import remove_duplicates
+from src.resource_monitor import (
+    PeakMemoryMonitor,
+    lightweight_mode,
+    memory_preflight,
+    process_rss_mb,
+)
 from views.session_state import clear_experiment_state
 
 
@@ -38,15 +45,18 @@ def render():
 
     if st.button("Run genuine optimisation", type="primary", use_container_width=True):
         clear_experiment_state(st.session_state)
-        clean_df, removed_duplicates = remove_duplicates(df)
-        clean_df = clean_df.reset_index(drop=True)
+        duplicate_mask = ~df.duplicated()
+        removed_duplicates = int((~duplicate_mask).sum())
         if removed_duplicates:
             st.info(f"Removed {removed_duplicates:,} exact duplicate rows before splitting the data.")
         excluded = st.session_state.get("excluded_columns", [])
-        X = clean_df.drop(columns=[target] + [c for c in excluded if c in clean_df.columns])
-        valid_target = clean_df[target].notna()
-        X = X.loc[valid_target].reset_index(drop=True)
-        y = clean_df.loc[valid_target, target].reset_index(drop=True)
+        feature_columns = [
+            column for column in df.columns if column != target and column not in excluded
+        ]
+        valid_rows = duplicate_mask & df[target].notna()
+        X = df.loc[valid_rows, feature_columns].reset_index(drop=True)
+        y = df.loc[valid_rows, target].reset_index(drop=True)
+        del duplicate_mask, valid_rows
         if len(X) < 20:
             st.error("At least 20 rows are required for a reliable experiment."); return
         try:
@@ -66,15 +76,42 @@ def render():
                     st.warning("Stratification is not feasible with this class count and test size; using a seeded random split.")
             X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.2, random_state=42,
                                                                   stratify=stratify)
+            del X, y
             st.session_state.X_train, st.session_state.X_test = X_train, X_test
             st.session_state.y_train, st.session_state.y_test = y_train, y_test
+            memory_message, memory_risk = memory_preflight(
+                X_train, "cross-validation pipeline optimization",
+            )
+            if memory_risk:
+                st.warning(memory_message)
+            else:
+                st.caption(memory_message)
+            if lightweight_mode():
+                st.caption(
+                    "Low-memory mode runs one CV fold at a time; dataset rows and candidate pipelines are unchanged."
+                )
+            if mode != "Quick" and (
+                len(X_train) > 8000
+                or len(X_train.select_dtypes(include="number").columns) > 100
+            ):
+                st.warning(
+                    "KNN-imputation candidates will be marked skipped above 8,000 training rows "
+                    "or 100 numeric features. No rows are removed; the ranking will show the reason."
+                )
             progress = st.progress(0)
             status = st.empty()
             def callback(index, total, result):
                 progress.progress(index / total)
-                status.caption(f"Evaluated {index}/{total}: {result['pipeline']} — {result['status']}")
-            ranking, best = optimize(X_train, y_train, problem, reference, metric, mode, cv, 42, callback,
-                                     cleaned_versions=None)
+                rss = process_rss_mb()
+                memory = f" — RSS {rss:.1f} MB" if rss is not None else ""
+                status.caption(
+                    f"Evaluated {index}/{total}: {result['pipeline']} — {result['status']}{memory}"
+                )
+            with PeakMemoryMonitor() as memory_monitor:
+                ranking, best = optimize(
+                    X_train, y_train, problem, reference, metric, mode, cv, 42, callback,
+                    cleaned_versions=None,
+                )
             st.session_state.optimization_removed_duplicates = removed_duplicates
             st.session_state.ranking = ranking
             st.session_state.best_pipeline = best
@@ -86,7 +123,17 @@ def render():
                 mode, cv, reference, metric,
             )
             st.success("Optimisation completed using training-set cross-validation only.")
+            if memory_monitor.peak_mb is not None:
+                st.caption(f"Peak process RSS during optimisation: {memory_monitor.peak_mb:.1f} MB.")
         except Exception as exc:
+            clear_experiment_state(st.session_state)
+            X = None
+            y = None
+            X_train = None
+            X_test = None
+            y_train = None
+            y_test = None
+            gc.collect()
             st.error(f"Optimisation could not run: {exc}")
 
     ranking = st.session_state.get("ranking")

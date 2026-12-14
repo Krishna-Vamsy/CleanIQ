@@ -33,11 +33,7 @@ def render():
     right.markdown("#### Key capabilities")
     right.write("Adaptive pipelines • Leakage-aware evaluation • Classification and regression • Interactive profiling • Auditable recommendations")
 
-    b1, b2 = st.columns(2)
-    if b1.button("Upload Dataset", use_container_width=True, type="primary"):
-        st.session_state.page_override = "Upload Dataset"
-        st.rerun()
-    if b2.button("Try Sample Dataset", use_container_width=True):
+    if st.button("Try Sample Dataset", use_container_width=True):
         sample = Path(__file__).resolve().parent.parent / "data" / "sample_dataset.csv"
         if sample.exists():
             loaded = pd.read_csv(sample)

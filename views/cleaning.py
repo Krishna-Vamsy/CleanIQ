@@ -4,10 +4,15 @@ import numpy as np
 from sklearn.impute import KNNImputer
 from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
 from src.data_cleaner import trim_whitespace, remove_duplicates, standardize_categorical_text
+from src.resource_monitor import sklearn_working_memory_context
 
 
 def _invalidate_cleaned_quality() -> None:
     st.session_state.pop("best_cleaned_dataset", None)
+    st.session_state.pop("best_cleaned_csv", None)
+    st.session_state.pop("best_cleaned_csv_metadata", None)
+    st.session_state.pop("best_cleaned_csv_signature", None)
+    st.session_state.pop("analysis_report_pdf", None)
     st.session_state.pop("cleaned_quality", None)
     st.session_state.pop("cleaned_quality_dataset", None)
 
@@ -32,9 +37,10 @@ def apply_manual_transformations(df: pd.DataFrame, target: str | None, impute: s
             raise ValueError("KNN imputation requires at least two rows.")
         if len(out) > 10000 or len(numeric) > 100:
             raise ValueError("KNN imputation is limited to 10,000 rows and 100 numeric columns.")
-        out[numeric] = KNNImputer(
-            n_neighbors=min(5, len(out) - 1), keep_empty_features=True,
-        ).fit_transform(out[numeric])
+        with sklearn_working_memory_context():
+            out[numeric] = KNNImputer(
+                n_neighbors=min(5, len(out) - 1), keep_empty_features=True,
+            ).fit_transform(out[numeric])
     elif impute == "Constant":
         out[numeric] = out[numeric].fillna(0)
 
@@ -87,6 +93,10 @@ def render():
         )
 
     mode = st.radio("Cleaning mode", ["Manual Cleaning", "Intelligent Automated Cleaning"], horizontal=True)
+    if mode == "Intelligent Automated Cleaning":
+        st.session_state.page_override = "Intelligent Pipeline Optimisation"
+        st.rerun()
+
     if mode == "Manual Cleaning":
         st.caption("Manual transformations are for the cleaned-data export. Model evaluation always starts from the original dataset and fits preprocessing inside training folds.")
         tab1, tab2, tab3, tab4 = st.columns(4)
@@ -160,7 +170,5 @@ def render():
         left, right = st.columns(2)
         left.markdown("**Before**"); left.dataframe(df.head(25), use_container_width=True)
         right.markdown("**After**"); right.dataframe(preview.head(25), use_container_width=True)
-    else:
-        st.info("Intelligent optimisation generates, cross-validates and ranks multiple leakage-aware pipelines in the next page.")
     st.markdown("### Cleaning history")
     st.dataframe(pd.DataFrame(st.session_state.clean_history), use_container_width=True, hide_index=True) if st.session_state.clean_history else st.caption("No transformations recorded yet.")

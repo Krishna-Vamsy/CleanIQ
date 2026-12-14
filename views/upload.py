@@ -14,7 +14,7 @@ def render():
         file = st.file_uploader("CSV or Excel", type=["csv", "xlsx", "xls"])
         if file:
             try:
-                fingerprint = hashlib.sha256(file.getvalue()).hexdigest()
+                fingerprint = hashlib.sha256(file.getbuffer()).hexdigest()
                 fingerprint = f"{file.name}:{fingerprint}"
                 if fingerprint != st.session_state.get("dataset_fingerprint"):
                     file.seek(0)
@@ -78,17 +78,15 @@ def render():
             and st.session_state.selection_config != selection_config):
         clear_experiment_state(st.session_state)
     st.session_state.selection_config = selection_config
-    identifiers = identify_identifiers(df)
+    identifiers = st.session_state.get("identifier_columns")
+    if identifiers is None:
+        identifiers = identify_identifiers(df)
+        st.session_state.identifier_columns = identifiers
     st.caption("Potential identifier columns: " + (", ".join(map(str, identifiers)) if identifiers else "None detected"))
     st.session_state.target = target
     st.session_state.problem_type = manual
     st.session_state.excluded_columns = excluded
 
-    st.divider()
     usable_values = df[target].dropna().nunique()
     if usable_values < 2:
         st.warning("The selected target needs at least two usable values to proceed.")
-    else:
-        if st.button("Continue to Data Quality Assessment", type="primary", use_container_width=True):
-            st.session_state.page_override = "Data Quality Assessment"
-            st.rerun()

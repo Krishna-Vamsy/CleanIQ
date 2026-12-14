@@ -1,12 +1,23 @@
+from io import BytesIO
 import time
+from contextlib import nullcontext
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import StratifiedKFold, KFold, cross_validate
 from sklearn.pipeline import Pipeline
 from sklearn.impute import KNNImputer, SimpleImputer
+from threadpoolctl import threadpool_limits
 from .pipeline_generator import build_preprocessor
 from .model_training import get_model
+from .resource_monitor import (
+    cross_validation_n_jobs,
+    lightweight_mode,
+    sklearn_working_memory_context,
+)
 from .transformers import OutlierCapper
+
+
+CLEANED_DATASET_FORMAT_VERSION = 2
 
 
 PIPELINE_CONFIGURATIONS = {
@@ -38,12 +49,18 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
              metric: str, mode: str = "Quick", cv_folds: int = 3,
              random_state: int = 42, progress_callback=None,
              cleaned_versions: dict[str, pd.DataFrame] | None = None):
-    X = X.copy()
-    X.replace([np.inf, -np.inf], np.nan, inplace=True)
+    numeric_columns = X.select_dtypes(include="number").columns
+    has_infinite_values = any(
+        np.isinf(X[column].to_numpy(dtype=float, na_value=np.nan, copy=False)).any()
+        for column in numeric_columns
+    )
+    if has_infinite_values:
+        X = X.replace([np.inf, -np.inf], np.nan)
     usable_cols = [col for col in X.columns if X[col].notna().sum() > 0]
     if not usable_cols:
         raise ValueError("No usable feature columns remain after removing all-missing and infinite-only columns.")
-    X = X[usable_cols]
+    if len(usable_cols) != len(X.columns):
+        X = X[usable_cols]
 
     y = pd.Series(y)
     if not X.index.equals(y.index):
@@ -51,8 +68,10 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
     if pd.api.types.is_numeric_dtype(y) and not np.isfinite(y.dropna().to_numpy(dtype=float)).all():
         raise ValueError("The target contains infinite values. Replace or remove them before optimisation.")
     valid_target = y.notna().to_numpy()
-    X = X.iloc[np.flatnonzero(valid_target)].copy().reset_index(drop=True)
-    y = y.iloc[np.flatnonzero(valid_target)].reset_index(drop=True)
+    if not valid_target.all():
+        valid_rows = np.flatnonzero(valid_target)
+        X = X.iloc[valid_rows].copy()
+        y = y.iloc[valid_rows]
     if len(y) < 20:
         raise ValueError("At least 20 rows with a usable target are required for optimisation.")
 
@@ -90,7 +109,10 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
                 "pipeline": name, "mean_score": np.nan, "std_score": np.nan,
                 "elapsed_seconds": time.perf_counter() - candidate_started,
                 "status": "skipped",
-                "reason": "KNN imputation is skipped above 8,000 training rows or 100 numeric features to bound full-data refits.",
+                "reason": (
+                    "KNN imputation is skipped above 8,000 training rows or 100 numeric features "
+                    "to bound neighbor-search cost; no rows were removed."
+                ),
             })
             if progress_callback:
                 progress_callback(index, len(candidates), results[-1])
@@ -99,7 +121,18 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
             preprocessor = build_preprocessor(num_cols, cat_low, imputer, scaler, encoding, cat_high, outlier)
             model = get_model(reference_model, problem_type, random_state)
             pipe = Pipeline([("preprocessor", preprocessor), ("model", model)])
-            scores = cross_validate(pipe, X, y, cv=cv, scoring=scoring, n_jobs=min(n_splits, 2))
+            fold_jobs = cross_validation_n_jobs(n_splits)
+            thread_limit = threadpool_limits(limits=1) if lightweight_mode() else nullcontext()
+            with thread_limit, sklearn_working_memory_context():
+                scores = cross_validate(
+                    pipe,
+                    X,
+                    y,
+                    cv=cv,
+                    scoring=scoring,
+                    n_jobs=fold_jobs,
+                    pre_dispatch=fold_jobs,
+                )
             raw = scores["test_score"]
             if not np.isfinite(raw).all():
                 raise ValueError("At least one cross-validation fold returned a non-finite score.")
@@ -127,12 +160,10 @@ def optimize(X: pd.DataFrame, y, problem_type: str, reference_model: str,
 
 
 def _transform_preview(preprocessor, X: pd.DataFrame, y: pd.Series) -> pd.DataFrame:
-    fitted = preprocessor.fit(X)
-    transformed = fitted.transform(X)
-    try:
-        feature_names = fitted.get_feature_names_out()
-    except Exception:
-        feature_names = [f"feature_{index}" for index in range(transformed.shape[1])]
+    with sklearn_working_memory_context():
+        fitted = preprocessor.fit(X)
+        transformed = fitted.transform(X)
+    feature_names = fitted.get_feature_names_out()
     columns = [str(name) for name in feature_names]
     if hasattr(transformed, "tocsr"):
         cleaned = pd.DataFrame.sparse.from_spmatrix(transformed.tocsr(), index=X.index, columns=columns)
@@ -181,6 +212,38 @@ def create_cleaned_dataset(df: pd.DataFrame, target: str, excluded: list[str],
     return cleaned
 
 
+def _cleaned_dataset_metadata(cleaned: pd.DataFrame) -> dict[str, int]:
+    return {
+        "rows": len(cleaned),
+        "columns": len(cleaned.columns),
+        "duplicate_rows": int(cleaned.duplicated().sum()),
+    }
+
+
+def create_cleaned_dataset_metadata(
+    df: pd.DataFrame,
+    target: str,
+    excluded: list[str],
+    pipeline_name: str,
+) -> dict[str, int]:
+    return _cleaned_dataset_metadata(
+        create_cleaned_dataset(df, target, excluded, pipeline_name)
+    )
+
+
+def create_cleaned_dataset_csv(
+    df: pd.DataFrame,
+    target: str,
+    excluded: list[str],
+    pipeline_name: str,
+) -> tuple[bytes, dict[str, int]]:
+    cleaned = create_cleaned_dataset(df, target, excluded, pipeline_name)
+    metadata = _cleaned_dataset_metadata(cleaned)
+    output = BytesIO()
+    cleaned.to_csv(output, index=False, chunksize=1000)
+    return output.getvalue(), metadata
+
+
 def create_quality_dataset(df: pd.DataFrame, target: str, excluded: list[str],
                            pipeline_name: str) -> pd.DataFrame:
     if target not in df.columns:
@@ -213,7 +276,10 @@ def create_quality_dataset(df: pd.DataFrame, target: str, excluded: list[str],
         else:
             strategy = "most_frequent" if imputer == "mode" else imputer
             numeric_imputer = SimpleImputer(strategy=strategy, keep_empty_features=True)
-        cleaned[nonempty_numeric] = numeric_imputer.fit_transform(cleaned[nonempty_numeric])
+        with sklearn_working_memory_context():
+            cleaned[nonempty_numeric] = numeric_imputer.fit_transform(
+                cleaned[nonempty_numeric]
+            )
 
     categorical = [column for column in feature_columns if column not in numeric]
     if categorical:
